@@ -93,7 +93,7 @@ Run these first; every manual item assumes they pass.
   3. Then wake the PC (or start the app).
 - **Expected.**
   - **Sync now:** `Laptop: Laptop not found. … Server: synced at HH:MM.`
-  - **In the background:** no laptop error is ever shown. The status reads `Synced with the server at HH:MM`. After 2 misses the background waits 30 min, then 1, 2 and 4 h between tries. **Sync now** or opening the app tries at once.
+  - **In the background:** no laptop error is ever shown. The status reads `Synced with the server at HH:MM`. After 2 misses the background waits 30 min between tries, never longer. **Sync now** or opening the app tries at once.
   - **Once the PC is back:** the next sync (or opening the app) finds it, and the backoff starts over.
   - **In "Laptop directly"** while the PC is away, the background leaves the status as it was.
 - **Automated?** Partly: `SyncPolicyTest` (backoff, quiet background) and `BackgroundRunTest` (one background run on demand). Real sleep needs a person.

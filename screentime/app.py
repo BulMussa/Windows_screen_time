@@ -221,6 +221,36 @@ def pill_points(xa, xb, y1, y2, left, right):
 PHONE_OFF = "Phone sync is off. Choose Phone directly or Both to let the phone sync with this PC."
 
 
+def sync_clock(when, today):
+    """"23:04", "yesterday 23:04" or "22 Nov 23:04"."""
+    clock = when.strftime("%H:%M")
+    if when.date() == today:
+        return clock
+    if when.date() == today - timedelta(days=1):
+        return f"yesterday {clock}"
+    return f"{when.day} {when:%b} {clock}"
+
+
+def no_data_hint(stamp, now=None):
+    """The hint on an empty Phone or Sleep row while syncing is set up: "No data · last synced 23:04"."""
+    try:
+        when = datetime.fromisoformat(stamp) if stamp else None
+    except ValueError:
+        when = None
+    if when is None:
+        return "No data · not synced yet"
+    return f"No data · last synced {sync_clock(when, (now or datetime.now()).date())}"
+
+
+def last_sync_stamp(state):
+    """The later of the last server sync and the paired phone's last sync (ISO, local time), or None.
+    Reads peer.json only, not the stored key, so the timeline can call it on every redraw."""
+    server = state.get("last_sync") if state.get("server") else None
+    phone = (peer.load_config().get("paired") or {}).get("last_sync")
+    stamps = [s for s in (server, phone) if s]
+    return max(stamps) if stamps else None
+
+
 def last_synced_text(stamp, now=None):
     """"Last synced at 12:39." from peer.json's last_sync (local time, ISO); yesterday and older days say so."""
     if not stamp:
@@ -986,13 +1016,21 @@ class App:
         sleep, slept = sleep_row(remote, day)  # whole sessions, counted on the day they end on
         if on is None and not phone and not sleep:
             return None
-        hint = "" if sync.load_state()["server"] else "Not connected (Connect tab)"
+        hint = self.empty_row_hint(today)
         return [("Laptop", f"{short(total(on))} on" if on is not None else "", "",
                  [("Laptop · PC on", TIMELINE_ON, TIMELINE_HOVER, on or [])]),
                 ("Phone", short(total(phone)) if phone else "", hint,
                  [("Phone · Active", TIMELINE_PHONE, TIMELINE_PHONE_HOVER, phone)]),
                 ("Sleep", short(slept) if slept is not None else "", hint,
                  [("Sleep", TIMELINE_SLEEP, TIMELINE_SLEEP_HOVER, sleep)])]
+
+    def empty_row_hint(self, today):
+        """What an empty Phone or Sleep row says: "Not connected (Connect tab)" with neither a server nor a
+        paired phone, "No data · last synced 23:04" today, and nothing on earlier days."""
+        state = sync.load_state()
+        if not state["server"] and not peer.load_config().get("paired"):
+            return "Not connected (Connect tab)"
+        return no_data_hint(last_sync_stamp(state)) if today else ""
 
     def draw_timeline(self, rows, today=True):
         """Laptop, phone and sleep as 00:00-23:59 bars divided by hour, colored in where each was
@@ -1155,10 +1193,7 @@ class App:
             state = sync.load_state()
         except (OSError, ValueError):
             state = {}
-        server = state.get("last_sync") if state.get("server") else None
-        phone = (peer.paired_phone() or {}).get("last_sync")
-        stamps = [s for s in (server, phone) if s]
-        self.last_sync_text.set(last_synced_text(max(stamps) if stamps else None))
+        self.last_sync_text.set(last_synced_text(last_sync_stamp(state)))
 
     def show_sync_sections(self):
         """Show the Phone section with Phone directly or Both, and the Server section with Server or Both."""

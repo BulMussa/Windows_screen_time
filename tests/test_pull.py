@@ -234,6 +234,23 @@ check(old_rows[0][3] == [("Laptop \u00b7 PC on", app_mod.TIMELINE_ON, app_mod.TI
       "old day without active periods: solid PC on")
 check(app.timeline_rows(today - timedelta(days=9), {}, False) is None, "a day with nothing: no data")
 
+# connected: today's empty rows say when the last sync was; earlier days say nothing
+check(rows[1][2].startswith("No data · last synced "), f"connected, today: last sync hint ({rows[1][2]})")
+check(old_rows[1][2] == "", "connected, earlier day: no hint")
+noon = datetime(2026, 11, 23, 12, 0)
+check(app_mod.no_data_hint("2026-11-23T08:05:09", noon) == "No data · last synced 08:05", "hint: today")
+check(app_mod.no_data_hint("2026-11-22T23:04:33", noon) == "No data · last synced yesterday 23:04", "hint: yesterday")
+check(app_mod.no_data_hint("2026-11-02T07:00:00", noon) == "No data · last synced 2 Nov 07:00", "hint: older")
+check(app_mod.no_data_hint(None, noon) == "No data · not synced yet", "hint: never synced")
+check(app_mod.no_data_hint("garbage", noon) == "No data · not synced yet", "hint: unreadable time")
+# paired with a phone but no server (direct mode): not "Not connected"
+with open(app_mod.peer.config_path(), "w") as f:
+    json.dump({"paired": {"device_id": "x", "name": "Phone", "last_sync": "2026-11-22T23:04:33"}}, f)
+sync.disconnect()
+check(app.empty_row_hint(True).startswith("No data · last synced ") and "23:04" in app.empty_row_hint(True),
+      f"direct only: last sync of the phone ({app.empty_row_hint(True)})")
+os.remove(app_mod.peer.config_path())
+
 # not connected: hints on the empty rows
 sync.disconnect()
 rows = app.timeline_rows(today, app.tracker.snapshot(), True)
